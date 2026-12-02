@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.1
+
+### Fixed
+
+- Mugging works on the next person without re-equipping
+- You can mug people who are running scared
+- Mugging works with lock-on aim too
+
+Replace everything except your config.lua. No SQL to run.
+
 ## 1.1.0
 
 ### New

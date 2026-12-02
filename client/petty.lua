@@ -65,6 +65,36 @@ local function canAct()
     return true
 end
 
+local function aiming()
+    local player = PlayerId()
+    return IsPlayerFreeAiming(player) or IsPlayerTargettingAnything(player)
+end
+
+local function crosshairPed(range)
+    local from = GetGameplayCamCoord()
+    local rot = GetGameplayCamRot(2)
+    local x, z = math.rad(rot.x), math.rad(rot.z)
+    local dir = vector3(-math.sin(z) * math.abs(math.cos(x)), math.cos(z) * math.abs(math.cos(x)), math.sin(x))
+    local to = from + dir * range
+    local probe = StartExpensiveSynchronousShapeTestLosProbe(from.x, from.y, from.z, to.x, to.y, to.z, 12, PlayerPedId(), 7)
+    local _, hit, _, _, entity = GetShapeTestResult(probe)
+    if (hit == true or hit == 1) and entity and entity ~= 0 and IsEntityAPed(entity) then return entity end
+end
+
+local function aimedPeds(range)
+    local player, list = PlayerId(), {}
+    local seen = {}
+    local function add(entity)
+        if entity and entity ~= 0 and not seen[entity] then seen[entity] = true list[#list + 1] = entity end
+    end
+    add(crosshairPed(range))
+    local ok, entity = GetEntityPlayerIsFreeAimingAt(player)
+    if ok == true or ok == 1 then add(entity) end
+    ok, entity = GetPlayerTargetEntity(player)
+    if ok == true or ok == 1 then add(entity) end
+    return list
+end
+
 local function enabled(id)
     local cfg = PettyState.kinds[id]
     return PettyState.on and cfg ~= nil and cfg.enabled == true
@@ -120,7 +150,8 @@ local function pedOk(id, ped)
     if not enabled(id) or not canAct() then return false end
     if not ped or ped == 0 or not DoesEntityExist(ped) or not IsEntityAPed(ped) then return false end
     if IsPedAPlayer(ped) or IsPedDeadOrDying(ped, true) or not IsPedHuman(ped) then return false end
-    if IsPedInAnyVehicle(ped, false) or IsPedFleeing(ped) or IsPedInCombat(ped, 0) then return false end
+    if IsPedInAnyVehicle(ped, false) or IsPedInCombat(ped, 0) then return false end
+    if IsPedFleeing(ped) and Petty.kinds[id].target ~= 'aim' then return false end
     if not NetworkGetEntityIsNetworked(ped) then return false end
 
     local peds = PettyState.kinds[id].peds or {}
@@ -323,7 +354,7 @@ flows.aim = function(id, ped)
         while not lib.progressActive() and GetGameTimer() - started < 1500 do Wait(0) end
         while lib.progressActive() do
             local far = not DoesEntityExist(ped) or #(GetEntityCoords(PlayerPedId()) - GetEntityCoords(ped)) > reach
-            if far or not IsPlayerFreeAiming(PlayerId()) then
+            if far or not aiming() then
                 lost = true
                 if lib.progressActive() then lib.cancelProgress() end
                 break
@@ -757,19 +788,23 @@ end)
 CreateThread(function()
     while true do
         local wait = 400
-        if enabled('mugging') and not busy and IsPlayerFreeAiming(PlayerId()) then
+        if enabled('mugging') and not busy and aiming() and IsPedArmed(PlayerPedId(), 4) then
             wait = 0
-            local ok, entity = GetEntityPlayerIsFreeAimingAt(PlayerId())
-            if (ok == true or ok == 1) and entity and entity ~= 0 and pedOk('mugging', entity) and IsPedArmed(PlayerPedId(), 4) then
-                local reach = tonumber(PettyState.kinds.mugging.reach) or 8.0
-                if #(GetEntityCoords(PlayerPedId()) - GetEntityCoords(entity)) <= reach then
-                    BeginTextCommandDisplayHelp('STRING')
-                    AddTextComponentSubstringPlayerName(('~INPUT_CONTEXT~ %s'):format(PettyState.kinds.mugging.label or 'Rob them'))
-                    EndTextCommandDisplayHelp(0, false, true, -1)
-                    if IsControlJustReleased(0, 38) then
-                        local target = entity
-                        CreateThread(function() attempt('mugging', target) end)
-                    end
+            local reach = tonumber(PettyState.kinds.mugging.reach) or 8.0
+            local entity
+            for _, candidate in ipairs(aimedPeds(reach + 12.0)) do
+                if pedOk('mugging', candidate) and #(GetEntityCoords(PlayerPedId()) - GetEntityCoords(candidate)) <= reach then
+                    entity = candidate
+                    break
+                end
+            end
+            if entity then
+                BeginTextCommandDisplayHelp('STRING')
+                AddTextComponentSubstringPlayerName(('~INPUT_CONTEXT~ %s'):format(PettyState.kinds.mugging.label or 'Rob them'))
+                EndTextCommandDisplayHelp(0, false, true, -1)
+                if IsControlJustReleased(0, 38) then
+                    local target = entity
+                    CreateThread(function() attempt('mugging', target) end)
                 end
             end
         end
