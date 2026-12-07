@@ -528,7 +528,7 @@ function mockOpen() {
             dispatch: 'ps-dispatch',
             doorlock: 'ox_doorlock',
             mdt: 'generic',
-            version: '1.1.1',
+            version: '1.1.2',
             stageTypes: CATALOGUE.stageTypes,
             minigames: CATALOGUE.minigames,
             accounts: CATALOGUE.accounts,

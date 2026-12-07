@@ -14,18 +14,28 @@ local CANDIDATES = {
     'linden_outlawalert',
 }
 
-do
+function Dispatch.Detect()
     local forced = Config.Bridges and Config.Bridges.dispatch or 'auto'
     if forced == 'none' then
         Dispatch.name = nil
     elseif forced ~= 'auto' then
         Dispatch.name = forced
     else
+        Dispatch.name = nil
         for _, r in ipairs(CANDIDATES) do
             if GetResourceState(r) == 'started' then Dispatch.name = r break end
         end
     end
+    return Dispatch.name
 end
+
+Dispatch.Detect()
+
+AddEventHandler('onResourceStart', function(resource)
+    for _, candidate in ipairs(CANDIDATES) do
+        if candidate == resource then Dispatch.Detect() return end
+    end
+end)
 
 local POLICE_JOBS = Config.PoliceJobs or { 'police', 'sheriff', 'bcso', 'sast' }
 
